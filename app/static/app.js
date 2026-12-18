@@ -286,7 +286,9 @@
     els.drawCanvas.getContext('2d').setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     els.pageWrap.classList.toggle('hide-edit-guides', !!els.hideEditGuides?.checked);
 
-    if (els.renderMode.value === 'pdfjs' && pdfJsDoc) {
+    if (hasTextErase(src)) {
+      await renderServerPage(src, st.rotation, serial, true);
+    } else if (els.renderMode.value === 'pdfjs' && pdfJsDoc) {
       await renderPdfJsPage(src, st.rotation, serial);
     } else {
       await renderServerPage(src, st.rotation, serial, fallbackTried);
@@ -307,7 +309,7 @@
     els.serverImage.style.display = 'block';
     try {
       const scale = Math.max(0.5, Math.min(3.5, zoom * window.devicePixelRatio));
-      const useClean = !!els.cleanPreview?.checked && hasTextErase(src);
+      const useClean = hasTextErase(src);
       const res = useClean
         ? await fetch('/api/render_clean', {
             method: 'POST',
@@ -451,6 +453,7 @@
 
     const st = state(src);
     data.items.forEach((item, idx) => {
+      if (item.id != null && st.annotations.some(a => a.type === 'edit_text' && a.sourceTextId === item.id)) return;
       const r = rotateRect(item, st.rotation || 0, src);
       const div = document.createElement('div');
       div.className = 'text-item';
@@ -525,7 +528,7 @@
     anns.push(txt);
     state().annotations.push(...anns);
     selectedId = txt.id;
-    renderPage().then(() => startTextEditing(txt.id));
+    renderPage().then(() => startTextEditing(txt.id)).catch(err => setStatus(`Không thể xóa chữ gốc: ${err.message}`, true));
   }
 
   function makeAnn(ann) {
@@ -866,7 +869,7 @@
         const txt = makeAnn({ type: 'edit_text', x: r.x, y: r.y, w: Math.max(8, r.w), h: Math.max(8, r.h), text: 'Sửa text', align: els.textAlign?.value || 'left', eraseMode, letterSpacing: Number(els.letterSpacing?.value) || 0, lineHeight: Number(els.lineHeight?.value) || 1 });
         state().annotations.push(...anns, txt);
         selectedId = txt.id;
-        renderPage().then(() => startTextEditing(txt.id));
+        renderPage().then(() => startTextEditing(txt.id)).catch(err => setStatus(`Không thể xóa chữ gốc: ${err.message}`, true));
         return;
       }
       const typeMap = { textHighlight: 'text_highlight' };

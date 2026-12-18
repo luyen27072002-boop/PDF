@@ -431,6 +431,8 @@ def _render_export_background(path: Path, page_payload: dict[str, Any], scale: f
     source_page = int(page_payload.get("sourcePage") or page_payload.get("page") or 1)
     erase_rects = _erase_rects_for_page(page_payload)
 
+    if erase_rects and fitz is None:
+        raise HTTPException(status_code=503, detail="Thiếu PyMuPDF để xóa chữ gốc")
     if erase_rects and fitz is not None:
         tmp_path = EXPORT_DIR / f"_text-removed-{uuid.uuid4().hex}.pdf"
         try:
@@ -447,11 +449,12 @@ def _render_export_background(path: Path, page_payload: dict[str, Any], scale: f
             doc.save(str(tmp_path), garbage=4, deflate=True)
             doc.close()
             return _render_pdfium_page(tmp_path, source_page, scale=scale, rotation=rotation)
-        except Exception:
+        except Exception as exc:
             try:
                 doc.close()  # type: ignore[name-defined]
             except Exception:
                 pass
+            raise HTTPException(status_code=500, detail=f"Không thể xóa chữ gốc: {exc}") from exc
         finally:
             try:
                 tmp_path.unlink(missing_ok=True)
